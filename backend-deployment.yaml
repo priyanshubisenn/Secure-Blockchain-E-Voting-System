@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: election-namespace
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/evoting_db"
+  SPRING_DATASOURCE_USERNAME: "evoting_user"
+  SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
+  SPRING_JPA_SHOW_SQL: "false"
+  SPRING_APPLICATION_NAME: "evoting-backend"
+  SERVER_PORT: "8080"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backend-secret
+  namespace: election-namespace
+type: Opaque
+stringData:
+  SPRING_DATASOURCE_PASSWORD: SecureEvoting123!
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evoting-backend
+  namespace: election-namespace
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: evoting-backend
+  template:
+    metadata:
+      labels:
+        app: evoting-backend
+    spec:
+      containers:
+      - name: evoting-backend
+        image: evoting-backend:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        envFrom:
+        - configMapRef:
+            name: backend-config
+        - secretRef:
+            name: backend-secret
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: evoting-backend
+  namespace: election-namespace
+spec:
+  selector:
+    app: evoting-backend
+  ports:
+  - protocol: TCP
+    port: 8080
+    targetPort: 8080
+  type: LoadBalancer

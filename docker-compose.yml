@@ -1,0 +1,73 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: evoting-postgres
+    environment:
+      POSTGRES_DB: evoting_db
+      POSTGRES_USER: evoting_user
+      POSTGRES_PASSWORD: SecureEvoting123!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evoting_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - evoting-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: evoting-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - evoting-network
+
+  backend:
+    image: evoting-backend:latest
+    container_name: evoting-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/evoting_db
+      SPRING_DATASOURCE_USERNAME: evoting_user
+      SPRING_DATASOURCE_PASSWORD: SecureEvoting123!
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      SERVER_PORT: 8080
+    ports:
+      - "8080:8080"
+    networks:
+      - evoting-network
+
+  frontend:
+    image: evoting-frontend:latest
+    container_name: evoting-frontend
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - evoting-network
+
+volumes:
+  postgres-data:
+
+networks:
+  evoting-network:
+    driver: bridge
